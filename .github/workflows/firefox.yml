@@ -139,11 +139,12 @@ jobs:
           files=(firefox-{linux-{amd64,aarch64}.tar.xz,windows-{amd64,aarch64}.zip,macos-{amd64,aarch64}.dmg,android-{arm64-v8a,armeabi-v7a,x86_64}.apk,ios-aarch64.ipa})
           for file in "${files[@]}"; do test -s "$file"; done
           jq . <<< "$SOURCES" > sources.json
-          sha256sum "${files[@]}" sources.json > SHA256SUMS
+          sha512sum "${files[@]}" sources.json > SHA512SUMS
+          sha512sum -c SHA512SUMS
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" \
-              --notes 'Unofficial source builds. Desktop packages lack distributor signatures. Android uses local debug keys. iOS requires signing before installation. See sources.json for Mozilla source revisions.'
+              --notes 'Unofficial unsigned source builds. Verify downloads with SHA512SUMS. Some platforms require local signing before use. See sources.json for Mozilla source revisions.'
           fi
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
-          gh release upload "$TAG" "${files[@]}" sources.json SHA256SUMS --clobber
+          gh release upload "$TAG" "${files[@]}" sources.json SHA512SUMS --clobber
           gh release edit "$TAG" --draft=false --latest
