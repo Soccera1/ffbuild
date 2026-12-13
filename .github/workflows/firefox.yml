@@ -1,13 +1,21 @@
 name: Firefox native releases
 on:
   workflow_dispatch:
+    inputs:
+      targets:
+        description: Space-separated job names to test without publishing (empty builds everything)
+        type: string
+      reuse:
+        description: Space-separated run IDs to reuse successful artifacts from main
+        type: string
   schedule:
     - cron: '37 5 * * *'
 
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: firefox-release
+  group: firefox-${{ inputs.targets || 'release' }}
   cancel-in-progress: false
 
 jobs:
@@ -16,7 +24,11 @@ jobs:
     outputs:
       tag: ${{ steps.versions.outputs.tag }}
       sources: ${{ steps.versions.outputs.sources }}
+      reused: ${{ steps.reuse.outputs.names }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - id: versions
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,6 +60,28 @@ jobs:
             --argjson ios "$ios_src" '{desktop:$desktop,android:$android,ios:$ios}')
           echo "sources=$sources" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Save resolved revisions for retries
+        if: steps.versions.outputs.tag
+        env:
+          SOURCES: ${{ steps.versions.outputs.sources }}
+        run: echo "$SOURCES" > sources.json
+      - uses: actions/upload-artifact@v4
+        if: steps.versions.outputs.tag
+        with:
+          name: revisions
+          path: sources.json
+      - id: reuse
+        if: inputs.reuse && steps.versions.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.reuse }}
+        run: bash ci/reuse.sh
+      - uses: actions/upload-artifact@v4
+        if: steps.reuse.outputs.names
+        with:
+          name: firefox-reused
+          path: reused/*
+          compression-level: 0
 
   build:
     needs: resolve
@@ -61,7 +95,7 @@ jobs:
           - { platform: windows, arch: amd64, runner: windows-2025, source: desktop }
           - { platform: windows, arch: aarch64, runner: windows-2025, source: desktop }
           - { platform: macos, arch: amd64, runner: macos-26-intel, source: desktop }
-          - { platform: macos, arch: aarch64, runner: macos-26, source: desktop }
+          - { platform: macos, arch: aarch64, runner: macos-26-intel, source: desktop }
           - { platform: android, arch: arm64-v8a, runner: ubuntu-24.04, source: android }
           - { platform: android, arch: armeabi-v7a, runner: ubuntu-24.04, source: android }
           - { platform: android, arch: x86_64, runner: ubuntu-24.04, source: android }
@@ -72,17 +106,30 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
     steps:
+      - id: select
+        shell: bash
+        env:
+          TARGETS: ${{ inputs.targets }}
+          REUSED: ${{ needs.resolve.outputs.reused }}
+        run: |
+          name="$PLATFORM-$ARCH"
+          if [[ -z "$TARGETS" || " $TARGETS " == *" $name "* ]]; then
+            if [[ " $REUSED " != *" $name "* ]]; then
+              echo "build=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
       - uses: actions/checkout@v5
+        if: steps.select.outputs.build
         with:
           persist-credentials: false
       - name: Prepare Linux disk space
-        if: runner.os == 'Linux'
+        if: steps.select.outputs.build && runner.os == 'Linux'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h .
       - name: Install MozillaBuild
         shell: pwsh
-        if: runner.os == 'Windows'
+        if: steps.select.outputs.build && runner.os == 'Windows'
         run: |
           git config --global core.longpaths true
           git config --global core.autocrlf false
@@ -90,6 +137,7 @@ jobs:
           $install = Start-Process .\setup.exe -ArgumentList '/S' -Wait -PassThru
           if ($install.ExitCode) { exit $install.ExitCode }
       - name: Fetch verified release revision
+        if: steps.select.outputs.build
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,17 +148,18 @@ jobs:
           gh repo clone "$repo" src -- --depth 1 --branch "$ref" --quiet
           test "$(git -C src rev-parse HEAD)" = "$(jq -r .sha <<< "$SOURCE")"
       - name: Compile and package
-        if: runner.os != 'Windows'
+        if: steps.select.outputs.build && runner.os != 'Windows'
         shell: bash
         run: bash ci/build.sh
       - name: Compile and package using MozillaBuild
         shell: pwsh
-        if: runner.os == 'Windows'
+        if: steps.select.outputs.build && runner.os == 'Windows'
         run: |
           $env:MOZILLABUILD = 'C:\mozilla-build\'
           $env:CHERE_INVOKING = '1'
           & C:\mozilla-build\msys2\usr\bin\bash.exe --login ci/build.sh
       - uses: actions/upload-artifact@v4
+        if: steps.select.outputs.build
         with:
           name: firefox-${{ matrix.platform }}-${{ matrix.arch }}
           path: out/*
@@ -119,6 +168,7 @@ jobs:
 
   publish:
     needs: [resolve, build]
+    if: inputs.targets == ''
     runs-on: ubuntu-24.04
     permissions:
       contents: write
