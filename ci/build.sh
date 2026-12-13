@@ -78,7 +78,6 @@ case "$PLATFORM" in
         ;;
     windows)
         if [[ $ARCH == aarch64 ]]; then
-            rustup target add aarch64-pc-windows-msvc
             echo 'ac_add_options --target=aarch64-pc-mingw32' >> mozconfig
         fi
         ;;
