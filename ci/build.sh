@@ -45,6 +45,8 @@ fi
 
 unset ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME ANDROID_NDK_ROOT
 export MOZBUILD_STATE_PATH="$HOME/.mozbuild"
+# Never wait for desktop notification services on a headless runner.
+export MOZ_NOSPAM=1
 mkdir -p "$MOZBUILD_STATE_PATH"
 application=browser
 if [[ $PLATFORM == android ]]; then
@@ -113,9 +115,10 @@ if [[ $PLATFORM == android ]]; then
     fi
     cp "$apk" "$asset.apk"
 elif [[ $PLATFORM == macos ]]; then
-    ./mach package
+    # Stage the redistributable app without creating an intermediate disk image.
+    ./mach build stage-package || ./mach package
     mkdir unsigned
-    ditto obj/dist/*/*.app unsigned/Firefox.app
+    ditto obj/dist/firefox/*.app unsigned/Firefox.app
     if [[ $ARCH == aarch64 ]]; then
         lipo -verify_arch arm64 unsigned/Firefox.app/Contents/MacOS/firefox
     else
