@@ -3,15 +3,38 @@ set -euo pipefail
 mkdir -p out
 cd src
 asset="../out/firefox-$PLATFORM-$ARCH"
+
+# Check every Mach-O, including embedded frameworks supplied by dependencies.
+# Remove existing signatures without providing a signing identity.
+unsigned_bundle() {
+    local file
+    find "$1" -type f -print0 | xargs -0 file -N -F '|' > file-types.txt
+    while IFS='|' read -r file kind; do
+        [[ $kind == *Mach-O* ]] || continue
+        if codesign --display "$file" 2>/dev/null; then
+            codesign --remove-signature "$file"
+        fi
+        otool -l "$file" > commands.txt
+        if grep -q 'LC_CODE_SIGNATURE' commands.txt; then
+            echo "Unexpected signature on $file" >&2
+            exit 1
+        fi
+    done < file-types.txt
+    grep -q 'Mach-O' file-types.txt
+    find "$1" -type d -name _CodeSignature -prune -exec rm -rf {} +
+}
+
 if [[ $PLATFORM == ios ]]; then
     bash ./bootstrap.sh
     xcodebuild -project firefox-ios/Client.xcodeproj -scheme Firefox \
         -configuration Firefox -destination 'generic/platform=iOS' \
         -derivedDataPath "$PWD/derived" -skipPackagePluginValidation -skipMacroValidation \
-        CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+        CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
+        "OTHER_LDFLAGS=\$(inherited) -Wl,-no_adhoc_codesign" ARCHS=arm64 build
     mkdir Payload
     mv derived/Build/Products/Firefox-iphoneos/Client.app Payload/
     lipo -verify_arch arm64 Payload/Client.app/Client
+    unsigned_bundle Payload
     ditto -c -k --keepParent Payload "$asset.ipa"
     exit 0
 fi
@@ -31,7 +54,11 @@ ac_add_options --disable-tests
 ac_add_options --disable-updater
 EOF
 case "$PLATFORM" in
+    macos)
+        echo 'export LDFLAGS="-Wl,-no_adhoc_codesign"' >> mozconfig
+        ;;
     android)
+        export ORG_GRADLE_PROJECT_disableDebugSigning=true
         case "$ARCH" in
             arm64-v8a) target=aarch64-linux-android ;;
             armeabi-v7a) target=arm-linux-androideabi ;;
@@ -51,15 +78,24 @@ esac
 ./mach build
 if [[ $PLATFORM == android ]]; then
     ./mach gradle fenix:assembleRelease
-    apk=$(find obj -path "*/outputs/apk/release/*-$ARCH-release.apk" -print -quit)
+    apk=$(find obj -path "*/outputs/apk/release/*-$ARCH-release-unsigned.apk" -print -quit)
     unzip -Z1 "$apk" > entries.txt
     grep -Fx "lib/$ARCH/libxul.so" entries.txt
+    if grep -Ei '^META-INF/.*\.(RSA|DSA|EC|SF)$' entries.txt || LC_ALL=C grep -aFq 'APK Sig Block 42' "$apk"; then
+        echo "Unexpected APK signature" >&2
+        exit 1
+    fi
     cp "$apk" "$asset.apk"
+elif [[ $PLATFORM == macos ]]; then
+    ./mach package
+    mkdir unsigned
+    ditto obj/dist/*/*.app unsigned/Firefox.app
+    unsigned_bundle unsigned
+    hdiutil create -srcfolder unsigned -format UDZO "$asset.dmg"
 else
     ./mach package
     case "$PLATFORM" in
         linux) cp obj/dist/*.tar.xz "$asset.tar.xz" ;;
-        macos) cp obj/dist/*.dmg "$asset.dmg" ;;
         windows) cp obj/dist/*.zip "$asset.zip" ;;
     esac
 fi
