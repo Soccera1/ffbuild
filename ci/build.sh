@@ -26,11 +26,15 @@ unsigned_bundle() {
 
 if [[ $PLATFORM == ios ]]; then
     bash ./bootstrap.sh
+    # Keep the host Swift macro executables runnable on the build machine.
+    cat > device.xcconfig <<'EOF'
+OTHER_LDFLAGS[sdk=iphoneos*] = $(inherited) -Xlinker -no_adhoc_codesign
+EOF
     xcodebuild -project firefox-ios/Client.xcodeproj -scheme Firefox \
         -configuration Firefox -destination 'generic/platform=iOS' \
         -derivedDataPath "$PWD/derived" -skipPackagePluginValidation -skipMacroValidation \
         CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
-        "OTHER_LDFLAGS=\$(inherited) -Wl,-no_adhoc_codesign" ARCHS=arm64 build
+        -xcconfig device.xcconfig ARCHS=arm64 build
     mkdir Payload
     mv derived/Build/Products/Firefox-iphoneos/Client.app Payload/
     lipo -verify_arch arm64 Payload/Client.app/Client
@@ -56,6 +60,10 @@ EOF
 case "$PLATFORM" in
     macos)
         echo 'export LDFLAGS="-Wl,-no_adhoc_codesign"' >> mozconfig
+        if [[ $ARCH == aarch64 ]]; then
+            rustup target add aarch64-apple-darwin
+            echo 'ac_add_options --target=aarch64-apple-darwin' >> mozconfig
+        fi
         ;;
     android)
         export ORG_GRADLE_PROJECT_disableDebugSigning=true
@@ -90,6 +98,11 @@ elif [[ $PLATFORM == macos ]]; then
     ./mach package
     mkdir unsigned
     ditto obj/dist/*/*.app unsigned/Firefox.app
+    if [[ $ARCH == aarch64 ]]; then
+        lipo -verify_arch arm64 unsigned/Firefox.app/Contents/MacOS/firefox
+    else
+        lipo -verify_arch x86_64 unsigned/Firefox.app/Contents/MacOS/firefox
+    fi
     unsigned_bundle unsigned
     hdiutil create -srcfolder unsigned -format UDZO "$asset.dmg"
 else
