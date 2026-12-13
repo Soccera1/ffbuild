@@ -122,6 +122,12 @@ else
     ./mach package
     case "$PLATFORM" in
         linux) cp obj/dist/*.tar.xz "$asset.tar.xz" ;;
-        windows) cp obj/dist/*.zip "$asset.zip" ;;
+        windows)
+            suffix=win64
+            if [[ $ARCH == aarch64 ]]; then
+                suffix=win64-aarch64
+            fi
+            cp obj/dist/firefox-*.en-US."$suffix".zip "$asset.zip"
+            ;;
     esac
 fi
