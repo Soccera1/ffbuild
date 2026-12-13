@@ -78,7 +78,7 @@ case "$PLATFORM" in
         ;;
     windows)
         if [[ $ARCH == aarch64 ]]; then
-            echo 'ac_add_options --target=aarch64-pc-mingw32' >> mozconfig
+            echo 'ac_add_options --target=aarch64-pc-windows-msvc' >> mozconfig
         fi
         ;;
 esac
