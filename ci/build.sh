@@ -67,6 +67,9 @@ case "$PLATFORM" in
         ;;
     android)
         export ORG_GRADLE_PROJECT_disableDebugSigning=true
+        # Avoid the memory-intensive R8/resource shrink step on hosted runners.
+        # This only affects the Android wrapper, Gecko stays optimized.
+        export ORG_GRADLE_PROJECT_disableOptimization=true
         mkdir -p "$HOME/.gradle"
         echo 'org.gradle.workers.max=2' >> "$HOME/.gradle/gradle.properties"
         case "$ARCH" in
@@ -90,7 +93,9 @@ esac
 ./mach build
 if [[ $PLATFORM == android ]]; then
     ./mach gradle fenix:assembleRelease
-    apk=$(find . -path "*/outputs/apk/release/*-$ARCH-*-unsigned.apk" -print -quit)
+    find . -path '*/outputs/apk/release/*.apk' > apks.txt
+    cat apks.txt
+    apk=$(grep -F -- "-$ARCH-" apks.txt | head -1 || true)
     if [[ -z "$apk" ]]; then
         find . -name '*.apk'
         exit 1
