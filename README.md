@@ -19,13 +19,12 @@ each checkout against the resolved commit.
 
 Desktop and Android jobs compile Gecko from source with Mozilla's build tools.
 Windows ARM64 is cross-compiled on Windows x64. Desktop builds use development
-branding and have automatic updates disabled. Android release builds use the
-runner's local debug key, which can change between builds. Installing a build
-with a different key may require uninstalling the old app and losing local data.
-The iOS job builds the Firefox scheme for physical devices with Xcode. Sign
-and provision the app and its extensions before installation.
+branding and have automatic updates disabled. All downloads are unsigned.
+Android and iOS packages require signing before installation. The iOS job
+targets physical devices. Apple silicon also requires local signing to run
+unsigned native macOS applications.
 
 Only the publishing job can write repository contents. It runs after every
 build succeeds, checks all ten files and uploads them to a draft with
-`sources.json` and `SHA256SUMS` before making it public. To verify a full
-download, run `sha256sum -c SHA256SUMS` in the download directory.
+`sources.json` and `SHA512SUMS` before making it public. To verify a full
+download, run `sha512sum -c SHA512SUMS` in the download directory.
