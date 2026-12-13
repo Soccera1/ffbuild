@@ -126,6 +126,12 @@ jobs:
         if: steps.select.outputs.build && runner.os == 'Linux'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          if [[ "$PLATFORM" == android ]]; then
+            sudo fallocate -l 12G /mnt/firefox.swap
+            sudo chmod 600 /mnt/firefox.swap
+            sudo mkswap /mnt/firefox.swap
+            sudo swapon /mnt/firefox.swap
+          fi
           df -h .
       - name: Install MozillaBuild
         shell: pwsh
