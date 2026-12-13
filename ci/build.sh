@@ -79,6 +79,9 @@ case "$PLATFORM" in
     windows)
         if [[ $ARCH == aarch64 ]]; then
             echo 'ac_add_options --target=aarch64-pc-windows-msvc' >> mozconfig
+            # Fetch target-only dependencies (notably the ARM64 Windows App SDK)
+            # that the x64 host bootstrap did not install.
+            echo 'ac_add_options --enable-bootstrap=no-update' >> mozconfig
         fi
         ;;
 esac
