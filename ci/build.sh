@@ -50,7 +50,12 @@ application=browser
 if [[ $PLATFORM == android ]]; then
     application=mobile_android
 fi
-./mach bootstrap --no-agentic-tools --application-choice="$application"
+if [[ $PLATFORM == macos ]]; then
+    # Xcode and GNU tar are preinstalled. Avoid building optional desktop utilities.
+    ./mach bootstrap --no-system-changes --no-agentic-tools --application-choice=browser
+else
+    ./mach bootstrap --no-agentic-tools --application-choice="$application"
+fi
 cat > mozconfig <<'EOF'
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj
 ac_add_options --disable-debug-symbols
