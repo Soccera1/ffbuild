@@ -67,6 +67,8 @@ case "$PLATFORM" in
         ;;
     android)
         export ORG_GRADLE_PROJECT_disableDebugSigning=true
+        mkdir -p "$HOME/.gradle"
+        echo 'org.gradle.workers.max=2' >> "$HOME/.gradle/gradle.properties"
         case "$ARCH" in
             arm64-v8a) target=aarch64-linux-android ;;
             armeabi-v7a) target=arm-linux-androideabi ;;
@@ -88,7 +90,11 @@ esac
 ./mach build
 if [[ $PLATFORM == android ]]; then
     ./mach gradle fenix:assembleRelease
-    apk=$(find obj -path "*/outputs/apk/release/*-$ARCH-release-unsigned.apk" -print -quit)
+    apk=$(find . -path "*/outputs/apk/release/*-$ARCH-*-unsigned.apk" -print -quit)
+    if [[ -z "$apk" ]]; then
+        find . -name '*.apk'
+        exit 1
+    fi
     unzip -Z1 "$apk" > entries.txt
     grep -Fx "lib/$ARCH/libxul.so" entries.txt
     if grep -Ei '^META-INF/.*\.(RSA|DSA|EC|SF)$' entries.txt || LC_ALL=C grep -aFq 'APK Sig Block 42' "$apk"; then
