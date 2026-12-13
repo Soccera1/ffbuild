@@ -7,7 +7,7 @@ if [[ $PLATFORM == ios ]]; then
     bash ./bootstrap.sh
     xcodebuild -project firefox-ios/Client.xcodeproj -scheme Firefox \
         -configuration Firefox -destination 'generic/platform=iOS' \
-        -derivedDataPath "$PWD/derived" -skipPackagePluginValidation \
+        -derivedDataPath "$PWD/derived" -skipPackagePluginValidation -skipMacroValidation \
         CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
     mkdir Payload
     mv derived/Build/Products/Firefox-iphoneos/Client.app Payload/
@@ -23,7 +23,7 @@ application=browser
 if [[ $PLATFORM == android ]]; then
     application=mobile_android
 fi
-./mach bootstrap --no-interactive --application-choice="$application"
+./mach bootstrap --no-agentic-tools --application-choice="$application"
 cat > mozconfig <<'EOF'
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj
 ac_add_options --disable-debug-symbols
