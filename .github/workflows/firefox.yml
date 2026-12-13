@@ -133,6 +133,10 @@ jobs:
         run: |
           git config --global core.longpaths true
           git config --global core.autocrlf false
+          if ($env:ARCH -eq 'aarch64') {
+            rustup target add aarch64-pc-windows-msvc
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           Invoke-WebRequest https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-Latest.exe -OutFile setup.exe
           $install = Start-Process .\setup.exe -ArgumentList '/S' -Wait -PassThru
           if ($install.ExitCode) { exit $install.ExitCode }
