@@ -66,11 +66,17 @@ ac_add_options --disable-updater
 EOF
 case "$PLATFORM" in
     macos)
-        echo 'export LDFLAGS="-Wl,-no_adhoc_codesign"' >> mozconfig
         if [[ $ARCH == aarch64 ]]; then
-            rustup target add aarch64-apple-darwin
-            echo 'ac_add_options --target=aarch64-apple-darwin' >> mozconfig
+            echo 'export LDFLAGS="-Wl,-no_adhoc_codesign"' >> mozconfig
+            target=aarch64-apple-darwin
+        else
+            # Intel binaries are unsigned by default. Global linker flags
+            # would also affect the ARM host's Rust compiler plugins.
+            target=x86_64-apple-darwin
         fi
+        rustup target add "$target"
+        echo "ac_add_options --target=$target" >> mozconfig
+        echo 'ac_add_options --enable-bootstrap=no-update' >> mozconfig
         ;;
     android)
         export ORG_GRADLE_PROJECT_disableDebugSigning=true
