@@ -18,7 +18,8 @@ each checkout against the resolved commit.
 | iOS | aarch64 | unsigned IPA |
 
 Desktop and Android jobs compile Gecko from source with Mozilla's build tools.
-Windows and macOS ARM64 are cross-compiled on their respective x64 hosts.
+Windows ARM64 is cross-compiled on Windows x64. Each macOS target is
+cross-compiled on a Mac with the other CPU architecture.
 Desktop builds use development
 branding and have automatic updates disabled. All downloads are unsigned.
 Android and iOS packages require signing before installation. The iOS job
