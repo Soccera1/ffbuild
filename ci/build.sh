@@ -37,7 +37,7 @@ EOF
         -xcconfig device.xcconfig ARCHS=arm64 build
     mkdir Payload
     mv derived/Build/Products/Firefox-iphoneos/Client.app Payload/
-    lipo -verify_arch arm64 Payload/Client.app/Client
+    lipo Payload/Client.app/Client -verify_arch arm64
     unsigned_bundle Payload
     ditto -c -k --keepParent Payload "$asset.ipa"
     exit 0
@@ -120,9 +120,9 @@ elif [[ $PLATFORM == macos ]]; then
     mkdir unsigned
     ditto obj/dist/firefox/*.app unsigned/Firefox.app
     if [[ $ARCH == aarch64 ]]; then
-        lipo -verify_arch arm64 unsigned/Firefox.app/Contents/MacOS/firefox
+        lipo unsigned/Firefox.app/Contents/MacOS/firefox -verify_arch arm64
     else
-        lipo -verify_arch x86_64 unsigned/Firefox.app/Contents/MacOS/firefox
+        lipo unsigned/Firefox.app/Contents/MacOS/firefox -verify_arch x86_64
     fi
     unsigned_bundle unsigned
     hdiutil create -srcfolder unsigned -format UDZO "$asset.dmg"
