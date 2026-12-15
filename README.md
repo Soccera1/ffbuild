@@ -30,19 +30,25 @@ build succeeds, checks all ten files and uploads them to a draft with
 `sources.json` and `SHA512SUMS` before making it public. To verify a full
 download, run `sha512sum -c SHA512SUMS` in the download directory.
 
+## Reusing completed builds
+
+Scheduled and manual runs automatically look for each package in published
+releases and unexpired Actions artifacts from this workflow on `main`.
+The Mozilla repository and commit SHA must match for that platform, as must
+the CPU target. An iOS-only update can reuse all desktop and Android packages.
+The workflow verifies release SHA-512 checksums or the Actions archive digest
+and inspects the packaged binary before accepting a match. Missing or invalid
+packages build from source.
+
+Leave both dispatch inputs empty for a normal release. To prioritize specific
+successful uploads, put space-separated run IDs in `reuse`. The same checks
+apply. To select targets without publishing, use space-separated job names in
+`targets`, for example `ios-aarch64 macos-aarch64`. This also checks for
+existing packages before compiling.
+
 ## Retrying builds
 
 If GitHub fails to assign runners and no build step failed, the recovery
 workflow requeues one unassigned job per attempt, up to three attempts
 including the original run. It leaves manual cancellations, build failures
 and timeouts alone.
-
-Leave both dispatch inputs empty for a normal release. To test selected
-jobs without publishing, enter their space-separated names in `targets`,
-for example `ios-aarch64 macos-aarch64`. Only selected jobs compile.
-
-For a full release after a partial failure, leave `targets` empty and enter
-space-separated run IDs in `reuse`. Choose trusted runs from this workflow
-on `main` with a `revisions` artifact. The first successful artifact matching
-each target's source revision wins. Missing targets build from scratch. The workflow
-checks the collected packages again before generating SHA-512 checksums.

@@ -6,7 +6,7 @@ on:
         description: Space-separated job names to test without publishing (empty builds everything)
         type: string
       reuse:
-        description: Space-separated run IDs to reuse successful artifacts from main
+        description: Optional run IDs to check before automatic source-based reuse
         type: string
   schedule:
     - cron: '37 5 * * *'
@@ -71,11 +71,13 @@ jobs:
           name: revisions
           path: sources.json
       - id: reuse
-        if: inputs.reuse && steps.versions.outputs.tag
+        name: Find verified packages for unchanged source commits
+        if: steps.versions.outputs.tag
         env:
           GH_TOKEN: ${{ github.token }}
           RUNS: ${{ inputs.reuse }}
-        run: bash ci/reuse.sh
+          TARGETS: ${{ inputs.targets }}
+        run: python3 ci/reuse.py
       - uses: actions/upload-artifact@v4
         if: steps.reuse.outputs.names
         with:
