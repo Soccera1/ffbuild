@@ -18,9 +18,8 @@ each checkout against the resolved commit.
 | iOS | aarch64 | unsigned IPA |
 
 Desktop and Android jobs compile Gecko from source with Mozilla's build tools.
-Windows ARM64 is cross-compiled on Windows x64. Each macOS target is
-cross-compiled on a Mac with the other CPU architecture.
-Desktop builds use development
+Windows ARM64 is cross-compiled on Windows x64. Apple silicon runners build
+both macOS targets, cross-compiling for Intel. Desktop builds use development
 branding and have automatic updates disabled. All downloads are unsigned.
 Android and iOS packages require signing before installation. The iOS job
 targets physical devices. Apple silicon also requires local signing to run
@@ -39,6 +38,6 @@ for example `ios-aarch64 macos-aarch64`. Only selected jobs compile.
 
 For a full release after a partial failure, leave `targets` empty and enter
 space-separated run IDs in `reuse`. Choose trusted runs from this workflow
-on `main` with the same source revisions. The first successful artifact
-for each target wins. Missing targets build from scratch. The workflow
+on `main` with a `revisions` artifact. The first successful artifact matching
+each target's source revision wins. Missing targets build from scratch. The workflow
 checks the collected packages again before generating SHA-512 checksums.

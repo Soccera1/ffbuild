@@ -67,11 +67,15 @@ EOF
 case "$PLATFORM" in
     macos)
         if [[ $ARCH == aarch64 ]]; then
-            echo 'export LDFLAGS="-Wl,-no_adhoc_codesign"' >> mozconfig
+            # Apply the linker option to target programs and libraries only.
+            # Rust host plugins must remain loadable on Apple silicon.
+            cat >> config/rules.mk <<'EOF'
+
+MOZ_PROGRAM_LDFLAGS += -Wl,-no_adhoc_codesign
+EXTRA_DSO_LDOPTS += -Wl,-no_adhoc_codesign
+EOF
             target=aarch64-apple-darwin
         else
-            # Intel binaries are unsigned by default. Global linker flags
-            # would also affect the ARM host's Rust compiler plugins.
             target=x86_64-apple-darwin
         fi
         rustup target add "$target"
@@ -103,9 +107,25 @@ case "$PLATFORM" in
         fi
         ;;
 esac
-./mach build
+android_build() {
+    local attempt status
+    for attempt in 1 2 3; do
+        if ./mach "$@" 2>&1 | tee android-build.log; then
+            return 0
+        else
+            status=$?
+        fi
+        if [[ $attempt == 3 ]] || ! grep -Eiq 'could not resolve plugin artifact|could not (GET|HEAD|download)|connection timed out' android-build.log; then
+            return "$status"
+        fi
+        echo "Retrying Gradle dependency resolution in $((attempt * 30)) seconds"
+        sleep "$((attempt * 30))"
+    done
+}
+
 if [[ $PLATFORM == android ]]; then
-    ./mach gradle fenix:assembleRelease
+    android_build build
+    android_build gradle fenix:assembleRelease
     find . -path '*/outputs/apk/release/*.apk' > apks.txt
     cat apks.txt
     apk=$(grep -F -- "-$ARCH-" apks.txt | head -1 || true)
@@ -121,6 +141,7 @@ if [[ $PLATFORM == android ]]; then
     fi
     cp "$apk" "$asset.apk"
 elif [[ $PLATFORM == macos ]]; then
+    ./mach build
     # Stage the redistributable app without creating an intermediate disk image.
     ./mach build stage-package || ./mach package
     mkdir unsigned
@@ -133,6 +154,7 @@ elif [[ $PLATFORM == macos ]]; then
     unsigned_bundle unsigned
     hdiutil create -srcfolder unsigned -format UDZO "$asset.dmg"
 else
+    ./mach build
     ./mach package
     case "$PLATFORM" in
         linux) cp obj/dist/*.tar.xz "$asset.tar.xz" ;;

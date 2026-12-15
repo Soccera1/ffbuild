@@ -95,13 +95,17 @@ jobs:
           - { platform: windows, arch: amd64, runner: windows-2025, source: desktop }
           - { platform: windows, arch: aarch64, runner: windows-2025, source: desktop }
           - { platform: macos, arch: amd64, runner: macos-26, source: desktop }
-          - { platform: macos, arch: aarch64, runner: macos-26-intel, source: desktop }
+          - { platform: macos, arch: aarch64, runner: macos-26, source: desktop }
           - { platform: android, arch: arm64-v8a, runner: ubuntu-24.04, source: android }
           - { platform: android, arch: armeabi-v7a, runner: ubuntu-24.04, source: android }
           - { platform: android, arch: x86_64, runner: ubuntu-24.04, source: android }
           - { platform: ios, arch: aarch64, runner: xcode-27, source: ios }
     name: ${{ matrix.platform }}-${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
+    # A skipped build should not wait for scarce Mac or Windows runners.
+    runs-on: >-
+      ${{ (contains(format(' {0} ', needs.resolve.outputs.reused), format(' {0}-{1} ', matrix.platform, matrix.arch)) ||
+          (inputs.targets && !contains(format(' {0} ', inputs.targets), format(' {0}-{1} ', matrix.platform, matrix.arch))))
+          && 'ubuntu-24.04' || matrix.runner }}
     env:
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
