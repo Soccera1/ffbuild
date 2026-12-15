@@ -1,0 +1,46 @@
+name: Retry unavailable Firefox runners
+on:
+  workflow_run:
+    workflows: [Firefox native releases]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  retry:
+    # GitHub marks the run failed and the unassigned job cancelled.
+    # Do not retry a manual cancellation, timeout or failed build.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 3 &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Retry a job only if GitHub never assigned it a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          base="repos/$GH_REPO/actions/runs/$RUN_ID"
+          gh api "$base/attempts/$ATTEMPT/jobs?per_page=100" > jobs.json
+          job=$(jq -r '
+            [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            | select(length > 0 and all(.[];
+                .conclusion == "cancelled" and
+                (.runner_name | length) == 0 and
+                (.steps | length) == 0))
+            | .[0].id
+          ' jobs.json)
+          if [[ -z "$job" ]]; then
+            echo "No runner allocation failure to retry"
+            exit 0
+          fi
+          # Rerunning a job also schedules the dependent publication job.
+          # GitHub accepts one rerun request at a time for a workflow run.
+          gh run rerun "$RUN_ID" --job "$job"

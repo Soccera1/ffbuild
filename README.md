@@ -32,6 +32,11 @@ download, run `sha512sum -c SHA512SUMS` in the download directory.
 
 ## Retrying builds
 
+If GitHub fails to assign runners and no build step failed, the recovery
+workflow requeues one unassigned job per attempt, up to three attempts
+including the original run. It leaves manual cancellations, build failures
+and timeouts alone.
+
 Leave both dispatch inputs empty for a normal release. To test selected
 jobs without publishing, enter their space-separated names in `targets`,
 for example `ios-aarch64 macos-aarch64`. Only selected jobs compile.
